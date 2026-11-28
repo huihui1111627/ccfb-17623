@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>coresim · 容器内进程运行时行为模拟器</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>coresim · 容器内进程运行时行为模拟器</h1>
+  <span class="env" id="env-banner">加载中…</span>
+</header>
+<nav>
+  <button data-tab="service" class="active">① 服务组件推演</button>
+  <button data-tab="curves">② 延迟 / 吞吐曲线</button>
+  <button data-tab="config">③ 显式配置清单</button>
+  <button data-tab="fleet">④ 集群风险清单</button>
+</nav>
+<main>
+  <!-- ===================== Tab 1: 服务组件推演 ===================== -->
+  <section id="tab-service" class="tab active">
+    <div class="controls">
+      <label>选择服务</label>
+      <select id="service-select"></select>
+    </div>
+    <div id="service-meta"></div>
+    <div class="grid3" id="service-kpis"></div>
+    <div class="card">
+      <h3>逐组件 sizing 明细（聚合值由这些行求和得到）</h3>
+      <div class="scroll" id="component-tables"></div>
+    </div>
+    <div class="card">
+      <h3>各宿主机聚合结果</h3>
+      <table id="host-summary-table">
+        <thead><tr>
+          <th>宿主机</th><th>限额核</th><th>总线程</th><th>活跃线程</th>
+          <th>预留内存</th><th>内存水位</th><th>上下文切换损失</th>
+          <th>缓存失效</th><th>有效服务时间</th><th>排队概率</th><th>延迟 ms</th><th>吞吐 rps</th><th>状态</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== Tab 2: 曲线 ===================== -->
+  <section id="tab-curves" class="tab">
+    <div class="controls">
+      <label>选择服务</label>
+      <select id="curve-select"></select>
+      <span class="note">纵轴：延迟 ms（左）/ 吞吐 rps（右）；横轴：宿主机逻辑核数</span>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>延迟随宿主机核数变化</h3><div id="latency-chart"></div>
+        <div class="legend"><span><i style="background:#4ea1ff"></i>P50 延迟</span>
+          <span><i style="background:#e5534b"></i>OOM/饱和上限 500ms</span></div>
+      </div>
+      <div class="card"><h3>实际吞吐随宿主机核数变化</h3><div id="throughput-chart"></div>
+        <div class="legend"><span><i style="background:#3fbf7f"></i>实际吞吐</span>
+          <span><i style="background:#8494a8"></i>入口请求速率</span></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h3>线程数随宿主机核数变化</h3><div id="threads-chart"></div>
+        <div class="legend"><span><i style="background:#a371f7"></i>总线程</span>
+          <span><i style="background:#e0a83e"></i>活跃线程</span>
+          <span><i style="background:#e5534b"></i>限额核 2</span></div>
+      </div>
+      <div class="card"><h3>内存预留随宿主机核数变化</h3><div id="mem-chart"></div>
+        <div class="legend"><span><i style="background:#e0a83e"></i>预留内存 MB</span>
+          <span><i style="background:#e5534b"></i>容器限额 4096MB</span></div>
+      </div>
+    </div>
+    <div class="card"><h3>拐点判定</h3><div id="inflection"></div></div>
+  </section>
+
+  <!-- ===================== Tab 3: 配置 ===================== -->
+  <section id="tab-config" class="tab">
+    <div class="controls">
+      <label>选择服务</label>
+      <select id="config-select"></select>
+    </div>
+    <div class="card">
+      <h3>按容器限额渲染的显式配置（应用后任意宿主机推演结果一致）</h3>
+      <div id="knob-list"></div>
+    </div>
+    <div class="card">
+      <h3>加固前后跨宿主机对比</h3>
+      <table id="harden-table">
+        <thead><tr><th>宿主机</th><th>加固前线程</th><th>加固前内存</th><th>加固前延迟</th>
+        <th>加固后线程</th><th>加固后内存</th><th>加固后延迟</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="note" id="harden-note"></p>
+    </div>
+  </section>
+
+  <!-- ===================== Tab 4: 集群风险 ===================== -->
+  <section id="tab-fleet" class="tab">
+    <div class="controls">
+      <label>过滤</label>
+      <input type="text" id="fleet-filter" placeholder="按服务名 / 镜像名过滤…">
+      <label>等级</label>
+      <select id="level-filter">
+        <option value="">全部</option>
+        <option value="critical">critical</option>
+        <option value="high">high</option>
+        <option value="medium">medium</option>
+        <option value="low">low</option>
+        <option value="safe">safe</option>
+      </select>
+    </div>
+    <div class="summary-pills" id="fleet-summary"></div>
+    <div class="card">
+      <h3>风险清单（按评分从高到低，点击行查看该服务推演详情）</h3>
+      <div class="scroll">
+      <table id="fleet-table">
+        <thead><tr>
+          <th class="l">#</th><th class="l">服务</th><th class="l">镜像</th><th>评分</th>
+          <th>等级</th><th>首发问题档</th><th>96核线程</th><th>96核预留MB</th>
+          <th>延迟劣化倍数</th><th class="l">原因</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      </div>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
